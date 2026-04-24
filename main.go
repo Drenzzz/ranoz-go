@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -45,7 +46,7 @@ func getUploadURL(filename string, size int64) (*Data, error) {
 		return nil, fmt.Errorf("failed to marshal payload: %w", err)
 	}
 
-	resp, err := http.Post(baseURL+"/upload_url", "application/json", io.BytesReader(body))
+	resp, err := http.Post(baseURL+"/upload_url", "application/json", bytes.NewReader(body))
 	if err != nil {
 		return nil, fmt.Errorf("failed to request upload URL: %w", err)
 	}
@@ -66,6 +67,56 @@ func getUploadURL(filename string, size int64) (*Data, error) {
 	}
 
 	return &result.Data, nil
+}
+
+func uploadToURL(url string, data []byte, size int64) error {
+	req, err := http.NewRequest(http.MethodPut, url, bytes.NewReader(data))
+	if err != nil {
+		return fmt.Errorf("failed to create request: %w", err)
+	}
+	req.Header.Set("Content-Length", fmt.Sprintf("%d", size))
+
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("failed to upload file: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusNoContent {
+		body, _ := io.ReadAll(resp.Body)
+		return fmt.Errorf("upload failed with status %d: %s", resp.StatusCode, string(body))
+	}
+
+	return nil
+}
+
+func uploadFile(filename string) (string, error) {
+	file, err := os.Open(filename)
+	if err != nil {
+		return "", fmt.Errorf("failed to open file: %w", err)
+	}
+	defer file.Close()
+
+	fileInfo, err := file.Stat()
+	if err != nil {
+		return "", fmt.Errorf("failed to get file info: %w", err)
+	}
+
+	data, err := io.ReadAll(file)
+	if err != nil {
+		return "", fmt.Errorf("failed to read file: %w", err)
+	}
+
+	uploadData, err := getUploadURL(filename, fileInfo.Size())
+	if err != nil {
+		return "", err
+	}
+
+	if err := uploadToURL(uploadData.UploadURL, data, fileInfo.Size()); err != nil {
+		return "", err
+	}
+
+	return uploadData.URL, nil
 }
 
 func getFile(fileID string) (*FileInfo, error) {
@@ -95,16 +146,12 @@ func getFile(fileID string) (*FileInfo, error) {
 func main() {
 	if len(os.Args) < 2 {
 		fmt.Println("Usage: ranoz-uploader <filename>")
+		fmt.Println("       ranoz-uploader --info <file_id>")
 		os.Exit(1)
 	}
 
-	filename := os.Args[1]
-	fileID := ""
-	if len(os.Args) >= 3 {
-		fileID = os.Args[2]
-	}
-
-	if fileID != "" {
+	if os.Args[1] == "--info" && len(os.Args) >= 3 {
+		fileID := os.Args[2]
 		info, err := getFile(fileID)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "Error getting file: %v\n", err)
@@ -115,5 +162,13 @@ func main() {
 		return
 	}
 
-	fmt.Printf("Uploading %s...\n", filename)
+	filename := os.Args[1]
+
+	url, err := uploadFile(filename)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Upload failed: %v\n", err)
+		os.Exit(1)
+	}
+
+	fmt.Printf("File uploaded successfully!\nURL: %s\n", url)
 }
