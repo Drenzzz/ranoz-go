@@ -307,7 +307,7 @@ func uploadFileWithRetry(filename string, showProgress bool, maxRetries int) (st
 		if delaySec < 1 {
 			delaySec = 1
 		}
-		fmt.Printf("%s %s (attempt %d/%d), retrying in %ds\n", infoText("Retry:"), filename, attempt+1, maxRetries+1, delaySec)
+		fmt.Fprintf(os.Stderr, "%s %s (attempt %d/%d), retrying in %ds\n", infoText("Retry:"), filepath.Base(filename), attempt+1, maxRetries+1, delaySec)
 		time.Sleep(time.Duration(delaySec) * time.Second)
 	}
 
@@ -376,18 +376,28 @@ func main() {
 		workers = totalFiles
 	}
 
+	type uploadJob struct {
+		index    int
+		filename string
+	}
+
 	type uploadResult struct {
+		index    int
 		filename string
 		url      string
 		err      error
 	}
 
-	jobs := make(chan string, totalFiles)
+	jobs := make(chan uploadJob, totalFiles)
 	results := make(chan uploadResult, totalFiles)
 
 	var batchBar *progressbar.ProgressBar
 	if totalFiles > 1 {
-		batchBar = progressbar.Default(int64(totalFiles), "Uploading files")
+		batchBar = progressbar.NewOptions64(
+			int64(totalFiles),
+			progressbar.OptionSetDescription("Uploading files"),
+			progressbar.OptionSetWriter(os.Stderr),
+		)
 	}
 
 	var wg sync.WaitGroup
@@ -395,9 +405,9 @@ func main() {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			for filename := range jobs {
-				url, err := uploadFileWithRetry(filename, showFileProgress, 2)
-				results <- uploadResult{filename: filename, url: url, err: err}
+			for job := range jobs {
+				url, err := uploadFileWithRetry(job.filename, showFileProgress, 2)
+				results <- uploadResult{index: job.index, filename: job.filename, url: url, err: err}
 				if batchBar != nil {
 					_ = batchBar.Add(1)
 				}
@@ -405,8 +415,8 @@ func main() {
 		}()
 	}
 
-	for _, filename := range files {
-		jobs <- filename
+	for i, filename := range files {
+		jobs <- uploadJob{index: i, filename: filename}
 	}
 	close(jobs)
 
@@ -415,15 +425,24 @@ func main() {
 		close(results)
 	}()
 
-	successCount := 0
+	orderedResults := make([]uploadResult, totalFiles)
 	for result := range results {
+		orderedResults[result.index] = result
+	}
+
+	failCount := 0
+	successCount := 0
+	fmt.Println()
+	for _, result := range orderedResults {
+		name := filepath.Base(result.filename)
 		if result.err != nil {
-			fmt.Printf("%s %s: %v\n", errorText("FAILED"), result.filename, result.err)
+			fmt.Printf("%s %-36s %v\n", errorText("FAILED"), name, result.err)
+			failCount++
 			continue
 		}
-		fmt.Printf("%s %s -> %s\n", successText("OK"), result.filename, successText(result.url))
+		fmt.Printf("%s %-36s %s\n", successText("OK"), name, successText(result.url))
 		successCount++
 	}
 
-	fmt.Printf("\n%s %d/%d files uploaded successfully\n", infoText("Completed:"), successCount, totalFiles)
+	fmt.Printf("\n%s %d/%d succeeded, %d failed\n", infoText("Completed:"), successCount, totalFiles, failCount)
 }
