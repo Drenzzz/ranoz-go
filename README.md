@@ -8,6 +8,25 @@ CLI tool for uploading files to Ranoz.gg
 go build -o ranoz-uploader .
 ```
 
+## Build (smaller binary)
+
+For release builds, you can strip debug symbols to reduce binary size:
+
+```bash
+go build -ldflags="-s -w" -o ranoz-uploader .
+```
+
+Optional (more compression):
+
+```bash
+upx --best --lzma ranoz-uploader
+```
+
+Notes:
+- `-s -w` usually gives a noticeable size reduction with no behavior change.
+- UPX can reduce size further, but may increase startup time on some systems.
+- Keep normal `go build` for local debugging.
+
 ## Usage
 
 **Upload file:**
