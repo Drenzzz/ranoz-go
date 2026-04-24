@@ -8,12 +8,29 @@ CLI tool for uploading files to Ranoz.gg
 go build -o ranoz-uploader .
 ```
 
+Show built-in help and version:
+
+```bash
+./ranoz-uploader --help
+./ranoz-uploader --version
+```
+
 ## Build (smaller binary)
 
 For release builds, you can strip debug symbols to reduce binary size:
 
 ```bash
 go build -ldflags="-s -w" -o ranoz-uploader .
+```
+
+For release builds with version metadata:
+
+```bash
+go build -ldflags="-s -w \
+  -X main.version=1.0.0 \
+  -X main.commit=$(git rev-parse --short HEAD) \
+  -X main.buildDate=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+  -o ranoz-uploader .
 ```
 
 Optional (more compression):
@@ -44,6 +61,12 @@ Notes:
 ./ranoz-uploader --info <file-id>
 ```
 
+**Help and version:**
+```bash
+./ranoz-uploader --help
+./ranoz-uploader --version
+```
+
 ## Examples
 
 ```bash
@@ -59,6 +82,12 @@ Notes:
 
 # Get file info by ID
 ./ranoz-uploader --info ABC123
+
+# Show help
+./ranoz-uploader --help
+
+# Show version
+./ranoz-uploader --version
 ```
 
 ## Tips
