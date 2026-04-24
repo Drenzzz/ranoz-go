@@ -1,0 +1,42 @@
+package main
+
+type UploadURLResponse struct {
+	Success bool   `json:"success"`
+	Data    Data   `json:"data"`
+	Error   string `json:"error,omitempty"`
+}
+
+type Data struct {
+	URL       string `json:"url"`
+	UploadURL string `json:"upload_url"`
+}
+
+type FileInfoResponse struct {
+	Success bool     `json:"success"`
+	Data    FileInfo `json:"data"`
+}
+
+type FileInfo struct {
+	ID        string `json:"id"`
+	Filename  string `json:"filename"`
+	Size      int64  `json:"size"`
+	URL       string `json:"url"`
+	CreatedAt string `json:"created_at"`
+}
+
+type validationResult struct {
+	filename string
+	err      error
+}
+
+type uploadJob struct {
+	index    int
+	filename string
+}
+
+type uploadResult struct {
+	index    int
+	filename string
+	url      string
+	err      error
+}
