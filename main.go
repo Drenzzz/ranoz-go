@@ -3,11 +3,13 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 
 	"github.com/fatih/color"
@@ -46,6 +48,51 @@ type FileInfo struct {
 	CreatedAt string `json:"created_at"`
 }
 
+func summarizeBody(body []byte) string {
+	msg := strings.TrimSpace(string(body))
+	if msg == "" {
+		return "empty response body"
+	}
+	if len(msg) > 160 {
+		return msg[:160] + "..."
+	}
+	return msg
+}
+
+func extractXMLCode(body []byte) string {
+	msg := string(body)
+	start := strings.Index(msg, "<Code>")
+	end := strings.Index(msg, "</Code>")
+	if start == -1 || end == -1 || end <= start+6 {
+		return ""
+	}
+	return msg[start+6 : end]
+}
+
+func apiError(op string, status int, body []byte) error {
+	switch status {
+	case http.StatusBadRequest:
+		return fmt.Errorf("%s failed: bad request (%s)", op, summarizeBody(body))
+	case http.StatusUnauthorized:
+		return fmt.Errorf("%s failed: unauthorized", op)
+	case http.StatusForbidden:
+		xmlCode := extractXMLCode(body)
+		if xmlCode != "" {
+			return fmt.Errorf("%s failed: forbidden (%s)", op, xmlCode)
+		}
+		return fmt.Errorf("%s failed: forbidden", op)
+	case http.StatusNotFound:
+		return fmt.Errorf("%s failed: not found", op)
+	case http.StatusTooManyRequests:
+		return fmt.Errorf("%s failed: rate limited", op)
+	default:
+		if status >= 500 {
+			return fmt.Errorf("%s failed: server error (%d)", op, status)
+		}
+		return fmt.Errorf("%s failed: HTTP %d (%s)", op, status, summarizeBody(body))
+	}
+}
+
 type progressReader struct {
 	reader io.Reader
 	bar    *progressbar.ProgressBar
@@ -82,7 +129,7 @@ func getUploadURL(filename string, size int64) (*Data, error) {
 	}
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("API error: %s", string(respBody))
+		return nil, apiError("get upload URL", resp.StatusCode, respBody)
 	}
 
 	var result UploadURLResponse
@@ -114,7 +161,7 @@ func uploadToURL(url string, data []byte, size int64, bar *progressbar.ProgressB
 
 	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusNoContent {
 		body, _ := io.ReadAll(resp.Body)
-		return fmt.Errorf("upload failed with status %d: %s", resp.StatusCode, string(body))
+		return apiError("upload", resp.StatusCode, body)
 	}
 
 	return nil
@@ -123,7 +170,13 @@ func uploadToURL(url string, data []byte, size int64, bar *progressbar.ProgressB
 func uploadFile(filename string, showProgress bool) (string, error) {
 	file, err := os.Open(filename)
 	if err != nil {
-		return "", fmt.Errorf("failed to open file: %w", err)
+		if errors.Is(err, os.ErrNotExist) {
+			return "", fmt.Errorf("file not found: %s", filename)
+		}
+		if errors.Is(err, os.ErrPermission) {
+			return "", fmt.Errorf("permission denied: %s", filename)
+		}
+		return "", fmt.Errorf("failed to open file %s: %w", filename, err)
 	}
 	defer file.Close()
 
@@ -168,7 +221,7 @@ func getFile(fileID string) (*FileInfo, error) {
 	}
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("API error: %s", string(respBody))
+		return nil, apiError("get file info", resp.StatusCode, respBody)
 	}
 
 	var result FileInfoResponse
