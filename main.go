@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -19,6 +20,12 @@ import (
 )
 
 const baseURL = "https://ranoz.gg/api/v1/files"
+
+const (
+	defaultWorkers = 3
+	minWorkers     = 1
+	maxWorkers     = 32
+)
 
 var (
 	infoText    = color.New(color.FgCyan).SprintFunc()
@@ -338,15 +345,66 @@ func getFile(fileID string) (*FileInfo, error) {
 	return &result.Data, nil
 }
 
+func parseCLIArgs(args []string) (int, string, []string, error) {
+	workers := defaultWorkers
+	fileID := ""
+	files := make([]string, 0)
+
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		switch arg {
+		case "--workers", "-w":
+			if i+1 >= len(args) {
+				return 0, "", nil, fmt.Errorf("missing value for %s", arg)
+			}
+			value, err := strconv.Atoi(args[i+1])
+			if err != nil {
+				return 0, "", nil, fmt.Errorf("invalid workers value %q", args[i+1])
+			}
+			workers = value
+			i++
+		case "--info":
+			if i+1 >= len(args) {
+				return 0, "", nil, fmt.Errorf("missing file id for --info")
+			}
+			fileID = args[i+1]
+			i++
+		default:
+			files = append(files, arg)
+		}
+	}
+
+	if fileID != "" && len(files) > 0 {
+		return 0, "", nil, fmt.Errorf("cannot combine --info with upload files")
+	}
+
+	if workers < minWorkers {
+		fmt.Fprintf(os.Stderr, "%s workers=%d is too low, using %d\n", infoText("Info:"), workers, minWorkers)
+		workers = minWorkers
+	}
+	if workers > maxWorkers {
+		fmt.Fprintf(os.Stderr, "%s workers=%d is too high, using %d\n", infoText("Info:"), workers, maxWorkers)
+		workers = maxWorkers
+	}
+
+	return workers, fileID, files, nil
+}
+
 func main() {
 	if len(os.Args) < 2 {
 		fmt.Println(infoText("Usage: ranoz-uploader <filename> [filename2...]"))
 		fmt.Println(infoText("       ranoz-uploader --info <file-id>"))
+		fmt.Println(infoText("       ranoz-uploader --workers <1-32> <filename> [filename2...]"))
 		os.Exit(1)
 	}
 
-	if os.Args[1] == "--info" && len(os.Args) >= 3 {
-		fileID := os.Args[2]
+	workers, fileID, files, err := parseCLIArgs(os.Args[1:])
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "%s %v\n", errorText("Invalid arguments:"), err)
+		os.Exit(1)
+	}
+
+	if fileID != "" {
 		info, err := getFile(fileID)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "%s %v\n", errorText("Error getting file:"), err)
@@ -358,7 +416,11 @@ func main() {
 		return
 	}
 
-	files := os.Args[1:]
+	if len(files) == 0 {
+		fmt.Fprintln(os.Stderr, errorText("No files provided."))
+		os.Exit(1)
+	}
+
 	files, validationFailures := validateFiles(files)
 	for _, failure := range validationFailures {
 		fmt.Printf("%s %s: %v\n", errorText("INVALID"), failure.filename, failure.err)
@@ -371,10 +433,11 @@ func main() {
 	totalFiles := len(files)
 
 	showFileProgress := totalFiles == 1
-	workers := 3
 	if totalFiles < workers {
 		workers = totalFiles
 	}
+
+	fmt.Fprintf(os.Stderr, "%s using %d worker(s)\n", infoText("Info:"), workers)
 
 	type uploadJob struct {
 		index    int
