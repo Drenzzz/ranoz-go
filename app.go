@@ -12,25 +12,32 @@ import (
 func runCLI(args []string) int {
 	if len(args) < 1 {
 		printUsage()
-		return 1
+		return 0
 	}
 
-	workers, fileID, files, err := parseCLIArgs(args)
+	parsed, err := parseCLIArgs(args)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "%s %v\n", errorText("Invalid arguments:"), err)
 		return 1
 	}
 
-	if fileID != "" {
-		return runInfo(fileID)
+	switch parsed.mode {
+	case modeHelp:
+		printUsage()
+		return 0
+	case modeVersion:
+		printVersion()
+		return 0
+	case modeInfo:
+		return runInfo(parsed.fileID)
 	}
 
-	if len(files) == 0 {
+	if len(parsed.files) == 0 {
 		fmt.Fprintln(os.Stderr, errorText("No files provided."))
 		return 1
 	}
 
-	validFiles, validationFailures := validateFiles(files)
+	validFiles, validationFailures := validateFiles(parsed.files)
 	for _, failure := range validationFailures {
 		fmt.Printf("%s %s: %v\n", errorText("INVALID"), failure.filename, failure.err)
 	}
@@ -39,7 +46,7 @@ func runCLI(args []string) int {
 		return 1
 	}
 
-	runUpload(validFiles, workers)
+	runUpload(validFiles, parsed.workers)
 	return 0
 }
 
