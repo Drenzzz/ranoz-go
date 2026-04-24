@@ -145,8 +145,8 @@ func getFile(fileID string) (*FileInfo, error) {
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Println("Usage: ranoz-uploader <filename>")
-		fmt.Println("       ranoz-uploader --info <file_id>")
+		fmt.Println("Usage: ranoz-uploader <filename> [filename2...]")
+		fmt.Println("       ranoz-uploader --info <file-id>")
 		os.Exit(1)
 	}
 
@@ -162,13 +162,22 @@ func main() {
 		return
 	}
 
-	filename := os.Args[1]
+	files := os.Args[1:]
+	totalFiles := len(files)
+	successCount := 0
 
-	url, err := uploadFile(filename)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "Upload failed: %v\n", err)
-		os.Exit(1)
+	for i, filename := range files {
+		fmt.Printf("[%d/%d] %s... ", i+1, totalFiles, filename)
+		
+		url, err := uploadFile(filename)
+		if err != nil {
+			fmt.Printf("FAILED: %v\n", err)
+			continue
+		}
+		
+		fmt.Printf("%s\n", url)
+		successCount++
 	}
 
-	fmt.Printf("File uploaded successfully!\nURL: %s\n", url)
+	fmt.Printf("\nCompleted: %d/%d files uploaded successfully\n", successCount, totalFiles)
 }
