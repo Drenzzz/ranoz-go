@@ -6,11 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/fatih/color"
 	"github.com/schollz/progressbar/v3"
@@ -48,6 +50,36 @@ type FileInfo struct {
 	CreatedAt string `json:"created_at"`
 }
 
+type HTTPStatusError struct {
+	op     string
+	status int
+	body   []byte
+}
+
+func (e *HTTPStatusError) Error() string {
+	switch e.status {
+	case http.StatusBadRequest:
+		return fmt.Sprintf("%s failed: bad request (%s)", e.op, summarizeBody(e.body))
+	case http.StatusUnauthorized:
+		return fmt.Sprintf("%s failed: unauthorized", e.op)
+	case http.StatusForbidden:
+		xmlCode := extractXMLCode(e.body)
+		if xmlCode != "" {
+			return fmt.Sprintf("%s failed: forbidden (%s)", e.op, xmlCode)
+		}
+		return fmt.Sprintf("%s failed: forbidden", e.op)
+	case http.StatusNotFound:
+		return fmt.Sprintf("%s failed: not found", e.op)
+	case http.StatusTooManyRequests:
+		return fmt.Sprintf("%s failed: rate limited", e.op)
+	default:
+		if e.status >= 500 {
+			return fmt.Sprintf("%s failed: server error (%d)", e.op, e.status)
+		}
+		return fmt.Sprintf("%s failed: HTTP %d (%s)", e.op, e.status, summarizeBody(e.body))
+	}
+}
+
 func summarizeBody(body []byte) string {
 	msg := strings.TrimSpace(string(body))
 	if msg == "" {
@@ -70,27 +102,25 @@ func extractXMLCode(body []byte) string {
 }
 
 func apiError(op string, status int, body []byte) error {
-	switch status {
-	case http.StatusBadRequest:
-		return fmt.Errorf("%s failed: bad request (%s)", op, summarizeBody(body))
-	case http.StatusUnauthorized:
-		return fmt.Errorf("%s failed: unauthorized", op)
-	case http.StatusForbidden:
-		xmlCode := extractXMLCode(body)
-		if xmlCode != "" {
-			return fmt.Errorf("%s failed: forbidden (%s)", op, xmlCode)
+	return &HTTPStatusError{op: op, status: status, body: body}
+}
+
+func shouldRetry(err error) bool {
+	var statusErr *HTTPStatusError
+	if errors.As(err, &statusErr) {
+		if statusErr.status == http.StatusTooManyRequests {
+			return true
 		}
-		return fmt.Errorf("%s failed: forbidden", op)
-	case http.StatusNotFound:
-		return fmt.Errorf("%s failed: not found", op)
-	case http.StatusTooManyRequests:
-		return fmt.Errorf("%s failed: rate limited", op)
-	default:
-		if status >= 500 {
-			return fmt.Errorf("%s failed: server error (%d)", op, status)
-		}
-		return fmt.Errorf("%s failed: HTTP %d (%s)", op, status, summarizeBody(body))
+		return statusErr.status >= 500
 	}
+
+	var netErr interface{ Timeout() bool }
+	if errors.As(err, &netErr) {
+		return true
+	}
+
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "connection reset") || strings.Contains(msg, "temporary")
 }
 
 type progressReader struct {
@@ -208,6 +238,30 @@ func uploadFile(filename string, showProgress bool) (string, error) {
 	return uploadData.URL, nil
 }
 
+func uploadFileWithRetry(filename string, showProgress bool, maxRetries int) (string, error) {
+	var lastErr error
+	for attempt := 0; attempt <= maxRetries; attempt++ {
+		url, err := uploadFile(filename, showProgress)
+		if err == nil {
+			return url, nil
+		}
+
+		lastErr = err
+		if attempt == maxRetries || !shouldRetry(err) {
+			break
+		}
+
+		delaySec := int(math.Pow(2, float64(attempt)))
+		if delaySec < 1 {
+			delaySec = 1
+		}
+		fmt.Printf("%s %s (attempt %d/%d), retrying in %ds\n", infoText("Retry:"), filename, attempt+1, maxRetries+1, delaySec)
+		time.Sleep(time.Duration(delaySec) * time.Second)
+	}
+
+	return "", lastErr
+}
+
 func getFile(fileID string) (*FileInfo, error) {
 	resp, err := http.Get(baseURL + "/" + fileID)
 	if err != nil {
@@ -281,7 +335,7 @@ func main() {
 		go func() {
 			defer wg.Done()
 			for filename := range jobs {
-				url, err := uploadFile(filename, showFileProgress)
+				url, err := uploadFileWithRetry(filename, showFileProgress, 2)
 				results <- uploadResult{filename: filename, url: url, err: err}
 				if batchBar != nil {
 					_ = batchBar.Add(1)
