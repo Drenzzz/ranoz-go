@@ -229,8 +229,8 @@ func getUploadURL(filename string, size int64) (*Data, error) {
 	return &result.Data, nil
 }
 
-func uploadToURL(url string, data []byte, size int64, bar *progressbar.ProgressBar) error {
-	var reader io.Reader = bytes.NewReader(data)
+func uploadToURL(url string, data io.Reader, size int64, bar *progressbar.ProgressBar) error {
+	reader := data
 	if bar != nil {
 		reader = &progressReader{reader: reader, bar: bar}
 	}
@@ -275,10 +275,6 @@ func uploadFile(filename string, showProgress bool) (string, error) {
 	}
 
 	size := fileInfo.Size()
-	data, err := io.ReadAll(file)
-	if err != nil {
-		return "", fmt.Errorf("failed to read file: %w", err)
-	}
 
 	uploadData, err := getUploadURL(filepath.Base(filename), size)
 	if err != nil {
@@ -290,7 +286,7 @@ func uploadFile(filename string, showProgress bool) (string, error) {
 		bar = progressbar.DefaultBytes(size, fmt.Sprintf("Uploading %s", filepath.Base(filename)))
 	}
 
-	if err := uploadToURL(uploadData.UploadURL, data, size, bar); err != nil {
+	if err := uploadToURL(uploadData.UploadURL, file, size, bar); err != nil {
 		return "", err
 	}
 
