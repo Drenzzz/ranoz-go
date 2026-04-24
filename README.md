@@ -34,6 +34,11 @@ Notes:
 ./ranoz-uploader <filename>
 ```
 
+**Upload with custom concurrency:**
+```bash
+./ranoz-uploader --workers <1-32> <filename> [filename2...]
+```
+
 **Get file info:**
 ```bash
 ./ranoz-uploader --info <file-id>
@@ -49,6 +54,9 @@ Notes:
 # Upload a video
 ./ranoz-uploader video.mp4
 
+# Upload with 4 workers
+./ranoz-uploader --workers 4 image.png document.pdf archive.zip
+
 # Get file info by ID
 ./ranoz-uploader --info ABC123
 ```
@@ -60,6 +68,13 @@ Notes:
   for f in *.png; do ./ranoz-uploader "$f"; done
   ```
 
+- **Tune upload concurrency:**
+  ```bash
+  ./ranoz-uploader --workers 1 bigfile.zip
+  ./ranoz-uploader --workers 6 *.png
+  ```
+  Use lower workers for very large files, and higher workers for many small files.
+
 - **Auto copy URL to clipboard:**
   ```bash
   ./ranoz-uploader file.png | grep URL | cut -d' ' -f2 | xclip -selection clipboard
@@ -69,3 +84,7 @@ Notes:
   ```bash
   ./ranoz-uploader /path/to/file.pdf
   ```
+
+## Notes
+
+- Uploads are streamed directly from disk (no full file read into memory), so RAM usage stays more stable on large files.
