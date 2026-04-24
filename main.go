@@ -10,10 +10,17 @@ import (
 	"path/filepath"
 	"sync"
 
+	"github.com/fatih/color"
 	"github.com/schollz/progressbar/v3"
 )
 
 const baseURL = "https://ranoz.gg/api/v1/files"
+
+var (
+	infoText    = color.New(color.FgCyan).SprintFunc()
+	successText = color.New(color.FgGreen).SprintFunc()
+	errorText   = color.New(color.FgRed).SprintFunc()
+)
 
 type UploadURLResponse struct {
 	Success bool   `json:"success"`
@@ -174,8 +181,8 @@ func getFile(fileID string) (*FileInfo, error) {
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Println("Usage: ranoz-uploader <filename> [filename2...]")
-		fmt.Println("       ranoz-uploader --info <file-id>")
+		fmt.Println(infoText("Usage: ranoz-uploader <filename> [filename2...]"))
+		fmt.Println(infoText("       ranoz-uploader --info <file-id>"))
 		os.Exit(1)
 	}
 
@@ -183,10 +190,11 @@ func main() {
 		fileID := os.Args[2]
 		info, err := getFile(fileID)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "Error getting file: %v\n", err)
+			fmt.Fprintf(os.Stderr, "%s %v\n", errorText("Error getting file:"), err)
 			os.Exit(1)
 		}
-		fmt.Printf("File Info:\n  ID: %s\n  Filename: %s\n  Size: %d bytes\n  URL: %s\n  Created: %s\n",
+		fmt.Printf("%s\n  ID: %s\n  Filename: %s\n  Size: %d bytes\n  URL: %s\n  Created: %s\n",
+			infoText("File Info:"),
 			info.ID, info.Filename, info.Size, info.URL, info.CreatedAt)
 		return
 	}
@@ -242,12 +250,12 @@ func main() {
 	successCount := 0
 	for result := range results {
 		if result.err != nil {
-			fmt.Printf("FAILED %s: %v\n", result.filename, result.err)
+			fmt.Printf("%s %s: %v\n", errorText("FAILED"), result.filename, result.err)
 			continue
 		}
-		fmt.Printf("OK %s -> %s\n", result.filename, result.url)
+		fmt.Printf("%s %s -> %s\n", successText("OK"), result.filename, successText(result.url))
 		successCount++
 	}
 
-	fmt.Printf("\nCompleted: %d/%d files uploaded successfully\n", successCount, totalFiles)
+	fmt.Printf("\n%s %d/%d files uploaded successfully\n", infoText("Completed:"), successCount, totalFiles)
 }
