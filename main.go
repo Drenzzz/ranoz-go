@@ -7,6 +7,10 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
+	"sync"
+
+	"github.com/schollz/progressbar/v3"
 )
 
 const baseURL = "https://ranoz.gg/api/v1/files"
@@ -33,6 +37,19 @@ type FileInfo struct {
 	Size      int64  `json:"size"`
 	URL       string `json:"url"`
 	CreatedAt string `json:"created_at"`
+}
+
+type progressReader struct {
+	reader io.Reader
+	bar    *progressbar.ProgressBar
+}
+
+func (pr *progressReader) Read(p []byte) (int, error) {
+	n, err := pr.reader.Read(p)
+	if n > 0 {
+		pr.bar.Add(n)
+	}
+	return n, err
 }
 
 func getUploadURL(filename string, size int64) (*Data, error) {
@@ -69,11 +86,17 @@ func getUploadURL(filename string, size int64) (*Data, error) {
 	return &result.Data, nil
 }
 
-func uploadToURL(url string, data []byte, size int64) error {
-	req, err := http.NewRequest(http.MethodPut, url, bytes.NewReader(data))
+func uploadToURL(url string, data []byte, size int64, bar *progressbar.ProgressBar) error {
+	var reader io.Reader = bytes.NewReader(data)
+	if bar != nil {
+		reader = &progressReader{reader: reader, bar: bar}
+	}
+
+	req, err := http.NewRequest(http.MethodPut, url, reader)
 	if err != nil {
 		return fmt.Errorf("failed to create request: %w", err)
 	}
+	req.ContentLength = size
 	req.Header.Set("Content-Length", fmt.Sprintf("%d", size))
 
 	resp, err := http.DefaultClient.Do(req)
@@ -90,7 +113,7 @@ func uploadToURL(url string, data []byte, size int64) error {
 	return nil
 }
 
-func uploadFile(filename string) (string, error) {
+func uploadFile(filename string, showProgress bool) (string, error) {
 	file, err := os.Open(filename)
 	if err != nil {
 		return "", fmt.Errorf("failed to open file: %w", err)
@@ -102,17 +125,23 @@ func uploadFile(filename string) (string, error) {
 		return "", fmt.Errorf("failed to get file info: %w", err)
 	}
 
+	size := fileInfo.Size()
 	data, err := io.ReadAll(file)
 	if err != nil {
 		return "", fmt.Errorf("failed to read file: %w", err)
 	}
 
-	uploadData, err := getUploadURL(filename, fileInfo.Size())
+	uploadData, err := getUploadURL(filepath.Base(filename), size)
 	if err != nil {
 		return "", err
 	}
 
-	if err := uploadToURL(uploadData.UploadURL, data, fileInfo.Size()); err != nil {
+	var bar *progressbar.ProgressBar
+	if showProgress {
+		bar = progressbar.DefaultBytes(size, fmt.Sprintf("Uploading %s", filepath.Base(filename)))
+	}
+
+	if err := uploadToURL(uploadData.UploadURL, data, size, bar); err != nil {
 		return "", err
 	}
 
@@ -164,18 +193,59 @@ func main() {
 
 	files := os.Args[1:]
 	totalFiles := len(files)
-	successCount := 0
 
-	for i, filename := range files {
-		fmt.Printf("[%d/%d] %s... ", i+1, totalFiles, filename)
-		
-		url, err := uploadFile(filename)
-		if err != nil {
-			fmt.Printf("FAILED: %v\n", err)
+	showFileProgress := totalFiles == 1
+	workers := 3
+	if totalFiles < workers {
+		workers = totalFiles
+	}
+
+	type uploadResult struct {
+		filename string
+		url      string
+		err      error
+	}
+
+	jobs := make(chan string, totalFiles)
+	results := make(chan uploadResult, totalFiles)
+
+	var batchBar *progressbar.ProgressBar
+	if totalFiles > 1 {
+		batchBar = progressbar.Default(int64(totalFiles), "Uploading files")
+	}
+
+	var wg sync.WaitGroup
+	for i := 0; i < workers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for filename := range jobs {
+				url, err := uploadFile(filename, showFileProgress)
+				results <- uploadResult{filename: filename, url: url, err: err}
+				if batchBar != nil {
+					_ = batchBar.Add(1)
+				}
+			}
+		}()
+	}
+
+	for _, filename := range files {
+		jobs <- filename
+	}
+	close(jobs)
+
+	go func() {
+		wg.Wait()
+		close(results)
+	}()
+
+	successCount := 0
+	for result := range results {
+		if result.err != nil {
+			fmt.Printf("FAILED %s: %v\n", result.filename, result.err)
 			continue
 		}
-		
-		fmt.Printf("%s\n", url)
+		fmt.Printf("OK %s -> %s\n", result.filename, result.url)
 		successCount++
 	}
 
