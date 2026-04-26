@@ -24,20 +24,20 @@ type parsedArgs struct {
 }
 
 func printUsage() {
-	fmt.Println(infoText("ranoz-uploader - Upload files to Ranoz.gg"))
+	fmt.Println(infoText("ranoz-go - Upload files to Ranoz.gg"))
 	fmt.Println()
 	fmt.Println(infoText("Usage:"))
-	fmt.Println("  ranoz-uploader <file> [file2 ...]")
-	fmt.Println("  ranoz-uploader --workers <1-32> <file> [file2 ...]")
-	fmt.Println("  ranoz-uploader --info <file-id>")
-	fmt.Println("  ranoz-uploader --help")
-	fmt.Println("  ranoz-uploader --version")
+	fmt.Println("  ranoz-go <file> [file2 ...]")
+	fmt.Println("  ranoz-go --workers <1-32> <file> [file2 ...]")
+	fmt.Println("  ranoz-go --info <file-id>")
+	fmt.Println("  ranoz-go --help")
+	fmt.Println("  ranoz-go --version")
 	fmt.Println()
 	fmt.Println(infoText("Examples:"))
-	fmt.Println("  ranoz-uploader image.png")
-	fmt.Println("  ranoz-uploader image.png doc.pdf archive.zip")
-	fmt.Println("  ranoz-uploader --workers 4 image.png doc.pdf")
-	fmt.Println("  ranoz-uploader --info ABC123")
+	fmt.Println("  ranoz-go image.png")
+	fmt.Println("  ranoz-go image.png doc.pdf archive.zip")
+	fmt.Println("  ranoz-go --workers 4 image.png doc.pdf")
+	fmt.Println("  ranoz-go --info ABC123")
 	fmt.Println()
 	fmt.Println(infoText("Features:"))
 	fmt.Println("  - Concurrent multi-file upload")
@@ -48,7 +48,7 @@ func printUsage() {
 }
 
 func printVersion() {
-	fmt.Printf("ranoz-uploader %s (commit: %s, built: %s)\n", version, commit, buildDate)
+	fmt.Printf("ranoz-go %s (commit: %s, built: %s)\n", version, commit, buildDate)
 }
 
 func parseCLIArgs(args []string) (*parsedArgs, error) {

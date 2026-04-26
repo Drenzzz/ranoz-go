@@ -1,4 +1,4 @@
-module ranoz-uploader
+module github.com/Drenzzz/ranoz-go
 
 go 1.26.2
 

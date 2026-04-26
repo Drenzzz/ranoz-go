@@ -1,18 +1,26 @@
-# Ranoz Uploader
+# ranoz-go
 
 CLI tool for uploading files to Ranoz.gg
 
 ## Install
 
+### From source
+
 ```bash
-go build -o ranoz-uploader .
+go build -o ranoz-go .
+```
+
+### Via Go install
+
+```bash
+go install github.com/Drenzzz/ranoz-go@latest
 ```
 
 Show built-in help and version:
 
 ```bash
-./ranoz-uploader --help
-./ranoz-uploader --version
+ranoz-go --help
+ranoz-go --version
 ```
 
 ## Build (smaller binary)
@@ -20,7 +28,7 @@ Show built-in help and version:
 For release builds, you can strip debug symbols to reduce binary size:
 
 ```bash
-go build -ldflags="-s -w" -o ranoz-uploader .
+go build -ldflags="-s -w" -o ranoz-go .
 ```
 
 For release builds with version metadata:
@@ -30,13 +38,13 @@ go build -ldflags="-s -w \
   -X main.version=1.0.0 \
   -X main.commit=$(git rev-parse --short HEAD) \
   -X main.buildDate=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-  -o ranoz-uploader .
+  -o ranoz-go .
 ```
 
 Optional (more compression):
 
 ```bash
-upx --best --lzma ranoz-uploader
+upx --best --lzma ranoz-go
 ```
 
 Notes:
@@ -48,70 +56,67 @@ Notes:
 
 **Upload file:**
 ```bash
-./ranoz-uploader <filename>
+ranoz-go <filename>
 ```
 
 **Upload with custom concurrency:**
 ```bash
-./ranoz-uploader --workers <1-32> <filename> [filename2...]
+ranoz-go --workers <1-32> <filename> [filename2...]
 ```
 
 **Get file info:**
 ```bash
-./ranoz-uploader --info <file-id>
+ranoz-go --info <file-id>
 ```
 
 **Help and version:**
 ```bash
-./ranoz-uploader --help
-./ranoz-uploader --version
+ranoz-go --help
+ranoz-go --version
 ```
 
 ## Examples
 
 ```bash
 # Upload an image
-./ranoz-uploader image.png
+ranoz-go image.png
 # Output: https://ranoz.gg/file/ABC123
 
-# Upload a video
-./ranoz-uploader video.mp4
-
 # Upload with 4 workers
-./ranoz-uploader --workers 4 image.png document.pdf archive.zip
+ranoz-go --workers 4 image.png document.pdf archive.zip
 
 # Get file info by ID
-./ranoz-uploader --info ABC123
+ranoz-go --info ABC123
 
 # Show help
-./ranoz-uploader --help
+ranoz-go --help
 
 # Show version
-./ranoz-uploader --version
+ranoz-go --version
 ```
 
 ## Tips
 
 - **Batch upload:** Loop through multiple files
   ```bash
-  for f in *.png; do ./ranoz-uploader "$f"; done
+  for f in *.png; do ranoz-go "$f"; done
   ```
 
 - **Tune upload concurrency:**
   ```bash
-  ./ranoz-uploader --workers 1 bigfile.zip
-  ./ranoz-uploader --workers 6 *.png
+  ranoz-go --workers 1 bigfile.zip
+  ranoz-go --workers 6 *.png
   ```
   Use lower workers for very large files, and higher workers for many small files.
 
 - **Auto copy URL to clipboard:**
   ```bash
-  ./ranoz-uploader file.png | grep URL | cut -d' ' -f2 | xclip -selection clipboard
+  ranoz-go file.png | grep URL | cut -d' ' -f2 | xclip -selection clipboard
   ```
 
 - **Upload from another directory:**
   ```bash
-  ./ranoz-uploader /path/to/file.pdf
+  ranoz-go /path/to/file.pdf
   ```
 
 ## Notes
