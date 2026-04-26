@@ -4,16 +4,38 @@ CLI tool for uploading files to Ranoz.gg
 
 ## Install
 
-### From source
+### Package managers (coming soon)
 
 ```bash
-go build -o ranoz-go .
+sudo apt install ranoz-go
+sudo dnf install ranoz-go
+yay -S ranoz-go
 ```
 
 ### Via Go install
 
 ```bash
 go install github.com/Drenzzz/ranoz-go@latest
+```
+
+### Pre-built binaries
+
+Download from [GitHub Releases](https://github.com/Drenzzz/ranoz-go/releases):
+
+```bash
+# Example for Linux amd64
+curl -LO https://github.com/Drenzzz/ranoz-go/releases/latest/download/ranoz-go-v1.0.0-linux-amd64.tar.gz
+tar xzf ranoz-go-v1.0.0-linux-amd64.tar.gz
+sudo mv ranoz-go /usr/local/bin/
+```
+
+### From source
+
+```bash
+git clone https://github.com/Drenzzz/ranoz-go.git
+cd ranoz-go
+go build -ldflags="-s -w" -o ranoz-go .
+sudo mv ranoz-go /usr/local/bin/
 ```
 
 Show built-in help and version:
