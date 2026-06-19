@@ -234,4 +234,10 @@ func runUpload(ctx context.Context, files []string, workers int, retries int, js
 	}
 
 	fmt.Printf("\n%s %d/%d succeeded, %d failed\n", infoText("Completed:"), successCount, totalFiles, failCount)
+
+	if failCount == totalFiles {
+		fmt.Fprintln(os.Stderr, errorText("Hint: All uploads failed. Check your internet connection or try again later."))
+	} else if failCount > 0 {
+		fmt.Fprintln(os.Stderr, infoText("Hint: Some uploads failed. Retry with --retries or check file extensions."))
+	}
 }
