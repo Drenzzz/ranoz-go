@@ -4,14 +4,6 @@ CLI tool for uploading files to Ranoz.gg
 
 ## Install
 
-### Package managers (coming soon)
-
-```bash
-sudo apt install ranoz-go
-sudo dnf install ranoz-go
-yay -S ranoz-go
-```
-
 ### Via Go install
 
 ```bash
@@ -23,10 +15,19 @@ go install github.com/Drenzzz/ranoz-go@latest
 Download from [GitHub Releases](https://github.com/Drenzzz/ranoz-go/releases):
 
 ```bash
-# Example for Linux amd64
-curl -LO https://github.com/Drenzzz/ranoz-go/releases/latest/download/ranoz-go-v1.0.0-linux-amd64.tar.gz
-tar xzf ranoz-go-v1.0.0-linux-amd64.tar.gz
+# Linux (amd64)
+curl -LO https://github.com/Drenzzz/ranoz-go/releases/latest/download/ranoz-go-v1.1.0-linux-amd64.tar.gz
+tar xzf ranoz-go-v1.1.0-linux-amd64.tar.gz
 sudo mv ranoz-go /usr/local/bin/
+
+# macOS (Apple Silicon)
+curl -LO https://github.com/Drenzzz/ranoz-go/releases/latest/download/ranoz-go-v1.1.0-darwin-arm64.tar.gz
+tar xzf ranoz-go-v1.1.0-darwin-arm64.tar.gz
+sudo mv ranoz-go /usr/local/bin/
+
+# Windows (PowerShell)
+Invoke-WebRequest -Uri "https://github.com/Drenzzz/ranoz-go/releases/latest/download/ranoz-go-v1.1.0-windows-amd64.zip" -OutFile ranoz-go.zip
+Expand-Archive ranoz-go.zip -DestinationPath C:\Users\$env:USERNAME\bin
 ```
 
 ### From source
@@ -34,65 +35,18 @@ sudo mv ranoz-go /usr/local/bin/
 ```bash
 git clone https://github.com/Drenzzz/ranoz-go.git
 cd ranoz-go
-go build -ldflags="-s -w" -o ranoz-go .
+make build
 sudo mv ranoz-go /usr/local/bin/
 ```
 
-Show built-in help and version:
-
-```bash
-ranoz-go --help
-ranoz-go --version
-```
-
-## Build (smaller binary)
-
-For release builds, you can strip debug symbols to reduce binary size:
-
-```bash
-go build -ldflags="-s -w" -o ranoz-go .
-```
-
-For release builds with version metadata:
-
-```bash
-go build -ldflags="-s -w \
-  -X main.version=1.0.0 \
-  -X main.commit=$(git rev-parse --short HEAD) \
-  -X main.buildDate=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-  -o ranoz-go .
-```
-
-Optional (more compression):
-
-```bash
-upx --best --lzma ranoz-go
-```
-
-Notes:
-- `-s -w` usually gives a noticeable size reduction with no behavior change.
-- UPX can reduce size further, but may increase startup time on some systems.
-- Keep normal `go build` for local debugging.
-
 ## Usage
 
-**Upload file:**
 ```bash
-ranoz-go <filename>
-```
-
-**Upload with custom concurrency:**
-```bash
-ranoz-go --workers <1-32> <filename> [filename2...]
-```
-
-**Get file info:**
-```bash
+ranoz-go <file> [file2 ...]
+ranoz-go --workers <1-32> <file> [file2 ...]
+ranoz-go --retries <0-10> <file> [file2 ...]
+ranoz-go --json <file> [file2 ...]
 ranoz-go --info <file-id>
-```
-
-**Help and version:**
-```bash
 ranoz-go --help
 ranoz-go --version
 ```
@@ -107,14 +61,63 @@ ranoz-go image.png
 # Upload with 4 workers
 ranoz-go --workers 4 image.png document.pdf archive.zip
 
+# Upload with no retries
+ranoz-go --retries 0 image.png
+
 # Get file info by ID
 ranoz-go --info ABC123
 
-# Show help
-ranoz-go --help
+# JSON output for scripting
+ranoz-go --json image.png
+ranoz-go --json --info ABC123
 
-# Show version
-ranoz-go --version
+# Pipe JSON to jq
+ranoz-go --json *.png | jq '.summary'
+```
+
+## Environment Variables
+
+| Variable | Description | Default |
+|---|---|---|
+| `RANOZ_BASE_URL` | API base URL | `https://ranoz.gg/api/v1/files` |
+| `RANOZ_WORKERS` | Default worker count | `3` |
+| `RANOZ_RETRIES` | Default retry count | `2` |
+
+CLI flags always take precedence over environment variables.
+
+```bash
+# Use a custom API endpoint
+RANOZ_BASE_URL=https://my-instance.example.com/api/v1/files ranoz-go file.png
+
+# Default 8 workers for all uploads
+export RANOZ_WORKERS=8
+ranoz-go *.png
+```
+
+## Build
+
+```bash
+# Standard build
+make build
+
+# Run tests
+make test
+
+# Run linter
+make lint
+
+# Clean build artifacts
+make clean
+```
+
+For release builds with version metadata:
+
+```bash
+go build -ldflags="-s -w \
+  -X main.version=1.1.0 \
+  -X main.commit=$(git rev-parse --short HEAD) \
+  -X main.buildDate=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+  -o ranoz-go .
 ```
 
 ## Tips
@@ -144,3 +147,5 @@ ranoz-go --version
 ## Notes
 
 - Uploads are streamed directly from disk (no full file read into memory), so RAM usage stays more stable on large files.
+- The CLI gracefully handles Ctrl+C during uploads.
+- HTTP requests have a 30s timeout for API calls and 10min for uploads.
