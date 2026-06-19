@@ -52,7 +52,7 @@ func runCLI(args []string) int {
 		return 1
 	}
 
-	runUpload(ctx, validFiles, parsed.workers)
+	runUpload(ctx, validFiles, parsed.workers, parsed.retries)
 	return 0
 }
 
@@ -69,7 +69,7 @@ func runInfo(ctx context.Context, fileID string) int {
 	return 0
 }
 
-func runUpload(ctx context.Context, files []string, workers int) {
+func runUpload(ctx context.Context, files []string, workers int, retries int) {
 	totalFiles := len(files)
 	showFileProgress := totalFiles == 1
 
@@ -104,7 +104,7 @@ func runUpload(ctx context.Context, files []string, workers int) {
 					}
 					continue
 				}
-				url, err := uploadFileWithRetry(ctx, job.filename, showFileProgress, 2)
+				url, err := uploadFileWithRetry(ctx, job.filename, showFileProgress, retries)
 				results <- uploadResult{index: job.index, filename: job.filename, url: url, err: err}
 				if batchBar != nil {
 					_ = batchBar.Add(1)

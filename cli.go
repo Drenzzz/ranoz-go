@@ -19,6 +19,7 @@ const (
 type parsedArgs struct {
 	mode    commandMode
 	workers int
+	retries int
 	fileID  string
 	files   []string
 }
@@ -29,6 +30,7 @@ func printUsage() {
 	fmt.Println(infoText("Usage:"))
 	fmt.Println("  ranoz-go <file> [file2 ...]")
 	fmt.Println("  ranoz-go --workers <1-32> <file> [file2 ...]")
+	fmt.Println("  ranoz-go --retries <0-10> <file> [file2 ...]")
 	fmt.Println("  ranoz-go --info <file-id>")
 	fmt.Println("  ranoz-go --help")
 	fmt.Println("  ranoz-go --version")
@@ -55,6 +57,7 @@ func parseCLIArgs(args []string) (*parsedArgs, error) {
 	parsed := &parsedArgs{
 		mode:    modeUpload,
 		workers: defaultWorkers,
+		retries: defaultMaxRetries,
 		files:   make([]string, 0),
 	}
 
@@ -70,6 +73,16 @@ func parseCLIArgs(args []string) (*parsedArgs, error) {
 				return nil, fmt.Errorf("invalid workers value %q", args[i+1])
 			}
 			parsed.workers = value
+			i++
+		case "--retries":
+			if i+1 >= len(args) {
+				return nil, fmt.Errorf("missing value for --retries")
+			}
+			value, err := strconv.Atoi(args[i+1])
+			if err != nil {
+				return nil, fmt.Errorf("invalid retries value %q", args[i+1])
+			}
+			parsed.retries = value
 			i++
 		case "--info":
 			if i+1 >= len(args) {
@@ -105,6 +118,14 @@ func parseCLIArgs(args []string) (*parsedArgs, error) {
 	if parsed.workers > maxWorkers {
 		fmt.Fprintf(os.Stderr, "%s workers=%d is too high, using %d\n", infoText("Info:"), parsed.workers, maxWorkers)
 		parsed.workers = maxWorkers
+	}
+	if parsed.retries < 0 {
+		fmt.Fprintf(os.Stderr, "%s retries=%d is negative, using 0\n", infoText("Info:"), parsed.retries)
+		parsed.retries = 0
+	}
+	if parsed.retries > 10 {
+		fmt.Fprintf(os.Stderr, "%s retries=%d is too high, using 10\n", infoText("Info:"), parsed.retries)
+		parsed.retries = 10
 	}
 
 	return parsed, nil

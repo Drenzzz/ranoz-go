@@ -19,6 +19,7 @@ const (
 	defaultWorkers      = 3
 	minWorkers          = 1
 	maxWorkers          = 32
+	defaultMaxRetries   = 2
 	apiTimeout          = 30 * time.Second
 	uploadClientTimeout = 10 * time.Minute
 	maxResponseBody     = 1 << 20 // 1 MB
