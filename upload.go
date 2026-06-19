@@ -74,6 +74,10 @@ func uploadFile(ctx context.Context, filename string, showProgress bool) (string
 
 	size := fileInfo.Size()
 
+	if !showProgress {
+		fmt.Fprintf(os.Stderr, "%s %s (%s)\n", infoText("Uploading:"), filepath.Base(filename), humanSize(size))
+	}
+
 	uploadData, err := getUploadURL(ctx, filepath.Base(filename), size)
 	if err != nil {
 		return "", err
