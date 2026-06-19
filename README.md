@@ -149,3 +149,7 @@ go build -ldflags="-s -w \
 - Uploads are streamed directly from disk (no full file read into memory), so RAM usage stays more stable on large files.
 - The CLI gracefully handles Ctrl+C during uploads.
 - HTTP requests have a 30s timeout for API calls and 10min for uploads.
+
+## License
+
+MIT License - see [LICENSE](LICENSE) for details.
