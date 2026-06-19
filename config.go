@@ -2,21 +2,24 @@ package main
 
 import (
 	"net/http"
+	"os"
+	"strconv"
 	"time"
 
 	"github.com/fatih/color"
 )
 
-const baseURL = "https://ranoz.gg/api/v1/files"
+const defaultBaseURL = "https://ranoz.gg/api/v1/files"
 
 var (
 	version   = "dev"
 	commit    = "none"
 	buildDate = "unknown"
+	baseURL   = envOrDefault("RANOZ_BASE_URL", defaultBaseURL)
 )
 
 const (
-	defaultWorkers      = 3
+	defaultWorkersConst = 3
 	minWorkers          = 1
 	maxWorkers          = 32
 	defaultMaxRetries   = 2
@@ -33,3 +36,27 @@ var (
 	apiClient    = &http.Client{Timeout: apiTimeout}
 	uploadClient = &http.Client{Timeout: uploadClientTimeout}
 )
+
+func envOrDefault(key, fallback string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return fallback
+}
+
+func envIntOrDefault(key string, fallback int) int {
+	if v := os.Getenv(key); v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			return n
+		}
+	}
+	return fallback
+}
+
+func defaultWorkers() int {
+	return envIntOrDefault("RANOZ_WORKERS", defaultWorkersConst)
+}
+
+func envDefaultMaxRetries() int {
+	return envIntOrDefault("RANOZ_RETRIES", defaultMaxRetries)
+}

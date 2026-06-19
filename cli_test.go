@@ -161,8 +161,8 @@ func TestParseCLIArgs_EmptyArgs(t *testing.T) {
 
 func TestParseCLIArgs_DefaultWorkers(t *testing.T) {
 	parsed, _ := parseCLIArgs([]string{"file.txt"})
-	if parsed.workers != defaultWorkers {
-		t.Errorf("expected default workers %d, got %d", defaultWorkers, parsed.workers)
+	if parsed.workers != defaultWorkers() {
+		t.Errorf("expected default workers %d, got %d", defaultWorkers(), parsed.workers)
 	}
 }
 

@@ -47,6 +47,11 @@ func printUsage() {
 	fmt.Println("  - Retry for transient/network failures")
 	fmt.Println("  - File validation before upload")
 	fmt.Println("  - Colored and structured terminal output")
+	fmt.Println()
+	fmt.Println(infoText("Environment Variables:"))
+	fmt.Println("  RANOZ_BASE_URL   API base URL (default: https://ranoz.gg/api/v1/files)")
+	fmt.Println("  RANOZ_WORKERS    Default worker count (default: 3)")
+	fmt.Println("  RANOZ_RETRIES    Default retry count (default: 2)")
 }
 
 func printVersion() {
@@ -56,8 +61,8 @@ func printVersion() {
 func parseCLIArgs(args []string) (*parsedArgs, error) {
 	parsed := &parsedArgs{
 		mode:    modeUpload,
-		workers: defaultWorkers,
-		retries: defaultMaxRetries,
+		workers: defaultWorkers(),
+		retries: envDefaultMaxRetries(),
 		files:   make([]string, 0),
 	}
 
