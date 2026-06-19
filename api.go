@@ -19,7 +19,13 @@ func getUploadURL(filename string, size int64) (*Data, error) {
 		return nil, fmt.Errorf("failed to marshal payload: %w", err)
 	}
 
-	resp, err := http.Post(baseURL+"/upload_url", "application/json", bytes.NewReader(body))
+	req, err := http.NewRequest(http.MethodPost, baseURL+"/upload_url", bytes.NewReader(body))
+	if err != nil {
+		return nil, fmt.Errorf("failed to create request: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+
+	resp, err := apiClient.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("failed to request upload URL: %w", err)
 	}
@@ -43,7 +49,12 @@ func getUploadURL(filename string, size int64) (*Data, error) {
 }
 
 func getFile(fileID string) (*FileInfo, error) {
-	resp, err := http.Get(baseURL + "/" + fileID)
+	req, err := http.NewRequest(http.MethodGet, baseURL+"/"+fileID, nil)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create request: %w", err)
+	}
+
+	resp, err := apiClient.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get file info: %w", err)
 	}

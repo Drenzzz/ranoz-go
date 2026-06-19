@@ -39,7 +39,7 @@ func uploadToURL(url string, data io.Reader, size int64, bar *progressbar.Progre
 	req.ContentLength = size
 	req.Header.Set("Content-Length", fmt.Sprintf("%d", size))
 
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := uploadClient.Do(req)
 	if err != nil {
 		return fmt.Errorf("failed to upload file: %w", err)
 	}
