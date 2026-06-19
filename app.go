@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/signal"
@@ -35,7 +36,7 @@ func runCLI(args []string) int {
 		printVersion()
 		return 0
 	case modeInfo:
-		return runInfo(ctx, parsed.fileID)
+		return runInfo(ctx, parsed.fileID, parsed.jsonMode)
 	}
 
 	if len(parsed.files) == 0 {
@@ -45,6 +46,9 @@ func runCLI(args []string) int {
 
 	validFiles, validationFailures := validateFiles(parsed.files)
 	for _, failure := range validationFailures {
+		if parsed.jsonMode {
+			continue
+		}
 		fmt.Printf("%s %s: %v\n", errorText("INVALID"), failure.filename, failure.err)
 	}
 	if len(validFiles) == 0 {
@@ -52,15 +56,22 @@ func runCLI(args []string) int {
 		return 1
 	}
 
-	runUpload(ctx, validFiles, parsed.workers, parsed.retries)
+	runUpload(ctx, validFiles, parsed.workers, parsed.retries, parsed.jsonMode)
 	return 0
 }
 
-func runInfo(ctx context.Context, fileID string) int {
+func runInfo(ctx context.Context, fileID string, jsonMode bool) int {
 	info, err := getFile(ctx, fileID)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "%s %v\n", errorText("Error getting file:"), err)
 		return 1
+	}
+
+	if jsonMode {
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetIndent("", "  ")
+		_ = enc.Encode(info)
+		return 0
 	}
 
 	fmt.Printf("%s\n  ID: %s\n  Filename: %s\n  Size: %d bytes\n  URL: %s\n  Created: %s\n",
@@ -69,21 +80,23 @@ func runInfo(ctx context.Context, fileID string) int {
 	return 0
 }
 
-func runUpload(ctx context.Context, files []string, workers int, retries int) {
+func runUpload(ctx context.Context, files []string, workers int, retries int, jsonMode bool) {
 	totalFiles := len(files)
-	showFileProgress := totalFiles == 1
+	showFileProgress := totalFiles == 1 && !jsonMode
 
 	if totalFiles < workers {
 		workers = totalFiles
 	}
 
-	fmt.Fprintf(os.Stderr, "%s using %d worker(s)\n", infoText("Info:"), workers)
+	if !jsonMode {
+		fmt.Fprintf(os.Stderr, "%s using %d worker(s)\n", infoText("Info:"), workers)
+	}
 
 	jobs := make(chan uploadJob, totalFiles)
 	results := make(chan uploadResult, totalFiles)
 
 	var batchBar *progressbar.ProgressBar
-	if totalFiles > 1 {
+	if totalFiles > 1 && !jsonMode {
 		batchBar = progressbar.NewOptions64(
 			int64(totalFiles),
 			progressbar.OptionSetDescription("Uploading files"),
@@ -136,6 +149,31 @@ func runUpload(ctx context.Context, files []string, workers int, retries int) {
 
 	failCount := 0
 	successCount := 0
+
+	if jsonMode {
+		output := jsonUploadOutput{
+			Files: make([]jsonFileResult, 0, totalFiles),
+		}
+		for _, result := range orderedResults {
+			fr := jsonFileResult{Name: filepath.Base(result.filename)}
+			if result.err != nil {
+				fr.Status = "failed"
+				fr.Error = result.err.Error()
+				failCount++
+			} else {
+				fr.Status = "ok"
+				fr.URL = result.url
+				successCount++
+			}
+			output.Files = append(output.Files, fr)
+		}
+		output.Summary = jsonSummary{Total: totalFiles, Success: successCount, Failed: failCount}
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetIndent("", "  ")
+		_ = enc.Encode(output)
+		return
+	}
+
 	fmt.Println()
 	for _, result := range orderedResults {
 		name := filepath.Base(result.filename)

@@ -40,3 +40,21 @@ type uploadResult struct {
 	url      string
 	err      error
 }
+
+type jsonFileResult struct {
+	Name   string `json:"name"`
+	URL    string `json:"url,omitempty"`
+	Status string `json:"status"`
+	Error  string `json:"error,omitempty"`
+}
+
+type jsonUploadOutput struct {
+	Files   []jsonFileResult `json:"files"`
+	Summary jsonSummary      `json:"summary"`
+}
+
+type jsonSummary struct {
+	Total   int `json:"total"`
+	Success int `json:"success"`
+	Failed  int `json:"failed"`
+}

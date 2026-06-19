@@ -17,11 +17,12 @@ const (
 )
 
 type parsedArgs struct {
-	mode    commandMode
-	workers int
-	retries int
-	fileID  string
-	files   []string
+	mode     commandMode
+	workers  int
+	retries  int
+	jsonMode bool
+	fileID   string
+	files    []string
 }
 
 func printUsage() {
@@ -34,6 +35,7 @@ func printUsage() {
 	fmt.Println("  ranoz-go --info <file-id>")
 	fmt.Println("  ranoz-go --help")
 	fmt.Println("  ranoz-go --version")
+	fmt.Println("  ranoz-go --json <file> [file2 ...]")
 	fmt.Println()
 	fmt.Println(infoText("Examples:"))
 	fmt.Println("  ranoz-go image.png")
@@ -100,6 +102,8 @@ func parseCLIArgs(args []string) (*parsedArgs, error) {
 			parsed.mode = modeHelp
 		case "--version", "-v":
 			parsed.mode = modeVersion
+		case "--json":
+			parsed.jsonMode = true
 		default:
 			if strings.HasPrefix(arg, "-") {
 				return nil, fmt.Errorf("unknown flag %q", arg)
