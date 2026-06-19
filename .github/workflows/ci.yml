@@ -33,8 +33,19 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        goos: [linux]
-        goarch: [amd64, arm64, 386]
+        include:
+          - goos: linux
+            goarch: amd64
+          - goos: linux
+            goarch: arm64
+          - goos: linux
+            goarch: 386
+          - goos: darwin
+            goarch: amd64
+          - goos: darwin
+            goarch: arm64
+          - goos: windows
+            goarch: amd64
 
     steps:
       - uses: actions/checkout@v4
@@ -43,6 +54,15 @@ jobs:
         uses: actions/setup-go@v5
         with:
           go-version: "1.26"
+
+      - name: Set binary name
+        id: binary
+        run: |
+          NAME=ranoz-go-${{ matrix.goos }}-${{ matrix.goarch }}
+          if [ "${{ matrix.goos }}" = "windows" ]; then
+            NAME="${NAME}.exe"
+          fi
+          echo "name=${NAME}" >> "$GITHUB_OUTPUT"
 
       - name: Build
         env:
@@ -54,10 +74,10 @@ jobs:
               -X main.version=${{ github.ref_name }} \
               -X main.commit=${{ github.sha }} \
               -X main.buildDate=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-            -o ranoz-go-${{ matrix.goos }}-${{ matrix.goarch }} .
+            -o ${{ steps.binary.outputs.name }} .
 
       - name: Upload binary
         uses: actions/upload-artifact@v4
         with:
           name: ranoz-go-${{ matrix.goos }}-${{ matrix.goarch }}
-          path: ranoz-go-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: ${{ steps.binary.outputs.name }}
