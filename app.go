@@ -13,6 +13,49 @@ import (
 	"github.com/schollz/progressbar/v3"
 )
 
+func humanSize(bytes int64) string {
+	const (
+		KB = 1024
+		MB = KB * 1024
+		GB = MB * 1024
+	)
+	switch {
+	case bytes >= GB:
+		return fmt.Sprintf("%.1f GB", float64(bytes)/float64(GB))
+	case bytes >= MB:
+		return fmt.Sprintf("%.1f MB", float64(bytes)/float64(MB))
+	case bytes >= KB:
+		return fmt.Sprintf("%.1f KB", float64(bytes)/float64(KB))
+	default:
+		return fmt.Sprintf("%d B", bytes)
+	}
+}
+
+func printFilePreview(files []string) {
+	var totalSize int64
+	type fileInfo struct {
+		name string
+		size int64
+	}
+	infos := make([]fileInfo, 0, len(files))
+
+	for _, f := range files {
+		stat, err := os.Stat(f)
+		if err != nil {
+			continue
+		}
+		infos = append(infos, fileInfo{name: filepath.Base(f), size: stat.Size()})
+		totalSize += stat.Size()
+	}
+
+	fmt.Println(infoText("Files to upload:"))
+	for _, fi := range infos {
+		fmt.Printf("  %-40s %s\n", fi.name, humanSize(fi.size))
+	}
+	fmt.Printf("  %-40s %s\n", "Total", humanSize(totalSize))
+	fmt.Println()
+}
+
 func runCLI(args []string) int {
 	if len(args) < 1 {
 		printUsage()
@@ -74,9 +117,9 @@ func runInfo(ctx context.Context, fileID string, jsonMode bool) int {
 		return 0
 	}
 
-	fmt.Printf("%s\n  ID: %s\n  Filename: %s\n  Size: %d bytes\n  URL: %s\n  Created: %s\n",
+	fmt.Printf("%s\n  ID: %s\n  Filename: %s\n  Size: %s\n  URL: %s\n  Created: %s\n",
 		infoText("File Info:"),
-		info.ID, info.Filename, info.Size, info.URL, info.CreatedAt)
+		info.ID, info.Filename, humanSize(info.Size), info.URL, info.CreatedAt)
 	return 0
 }
 
@@ -90,6 +133,8 @@ func runUpload(ctx context.Context, files []string, workers int, retries int, js
 
 	if !jsonMode {
 		fmt.Fprintf(os.Stderr, "%s using %d worker(s)\n", infoText("Info:"), workers)
+		fmt.Println()
+		printFilePreview(files)
 	}
 
 	jobs := make(chan uploadJob, totalFiles)
@@ -101,6 +146,8 @@ func runUpload(ctx context.Context, files []string, workers int, retries int, js
 			int64(totalFiles),
 			progressbar.OptionSetDescription("Uploading files"),
 			progressbar.OptionSetWriter(os.Stderr),
+			progressbar.OptionShowCount(),
+			progressbar.OptionClearOnFinish(),
 		)
 	}
 
