@@ -1,10 +1,13 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"sync"
+	"syscall"
 
 	"github.com/schollz/progressbar/v3"
 )
@@ -21,6 +24,9 @@ func runCLI(args []string) int {
 		return 1
 	}
 
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+
 	switch parsed.mode {
 	case modeHelp:
 		printUsage()
@@ -29,7 +35,7 @@ func runCLI(args []string) int {
 		printVersion()
 		return 0
 	case modeInfo:
-		return runInfo(parsed.fileID)
+		return runInfo(ctx, parsed.fileID)
 	}
 
 	if len(parsed.files) == 0 {
@@ -46,12 +52,12 @@ func runCLI(args []string) int {
 		return 1
 	}
 
-	runUpload(validFiles, parsed.workers)
+	runUpload(ctx, validFiles, parsed.workers)
 	return 0
 }
 
-func runInfo(fileID string) int {
-	info, err := getFile(fileID)
+func runInfo(ctx context.Context, fileID string) int {
+	info, err := getFile(ctx, fileID)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "%s %v\n", errorText("Error getting file:"), err)
 		return 1
@@ -63,7 +69,7 @@ func runInfo(fileID string) int {
 	return 0
 }
 
-func runUpload(files []string, workers int) {
+func runUpload(ctx context.Context, files []string, workers int) {
 	totalFiles := len(files)
 	showFileProgress := totalFiles == 1
 
@@ -91,7 +97,14 @@ func runUpload(files []string, workers int) {
 		go func() {
 			defer wg.Done()
 			for job := range jobs {
-				url, err := uploadFileWithRetry(job.filename, showFileProgress, 2)
+				if ctx.Err() != nil {
+					results <- uploadResult{index: job.index, filename: job.filename, err: ctx.Err()}
+					if batchBar != nil {
+						_ = batchBar.Add(1)
+					}
+					continue
+				}
+				url, err := uploadFileWithRetry(ctx, job.filename, showFileProgress, 2)
 				results <- uploadResult{index: job.index, filename: job.filename, url: url, err: err}
 				if batchBar != nil {
 					_ = batchBar.Add(1)
@@ -100,10 +113,16 @@ func runUpload(files []string, workers int) {
 		}()
 	}
 
-	for i, filename := range files {
-		jobs <- uploadJob{index: i, filename: filename}
-	}
-	close(jobs)
+	go func() {
+		for i, filename := range files {
+			select {
+			case jobs <- uploadJob{index: i, filename: filename}:
+			case <-ctx.Done():
+				break
+			}
+		}
+		close(jobs)
+	}()
 
 	go func() {
 		wg.Wait()

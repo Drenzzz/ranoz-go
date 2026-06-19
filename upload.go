@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -26,13 +27,13 @@ func (pr *progressReader) Read(p []byte) (int, error) {
 	return n, err
 }
 
-func uploadToURL(url string, data io.Reader, size int64, bar *progressbar.ProgressBar) error {
+func uploadToURL(ctx context.Context, url string, data io.Reader, size int64, bar *progressbar.ProgressBar) error {
 	reader := data
 	if bar != nil {
 		reader = &progressReader{reader: reader, bar: bar}
 	}
 
-	req, err := http.NewRequest(http.MethodPut, url, reader)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPut, url, reader)
 	if err != nil {
 		return fmt.Errorf("failed to create request: %w", err)
 	}
@@ -53,7 +54,7 @@ func uploadToURL(url string, data io.Reader, size int64, bar *progressbar.Progre
 	return nil
 }
 
-func uploadFile(filename string, showProgress bool) (string, error) {
+func uploadFile(ctx context.Context, filename string, showProgress bool) (string, error) {
 	file, err := os.Open(filename)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
@@ -73,7 +74,7 @@ func uploadFile(filename string, showProgress bool) (string, error) {
 
 	size := fileInfo.Size()
 
-	uploadData, err := getUploadURL(filepath.Base(filename), size)
+	uploadData, err := getUploadURL(ctx, filepath.Base(filename), size)
 	if err != nil {
 		return "", err
 	}
@@ -83,17 +84,21 @@ func uploadFile(filename string, showProgress bool) (string, error) {
 		bar = progressbar.DefaultBytes(size, fmt.Sprintf("Uploading %s", filepath.Base(filename)))
 	}
 
-	if err := uploadToURL(uploadData.UploadURL, file, size, bar); err != nil {
+	if err := uploadToURL(ctx, uploadData.UploadURL, file, size, bar); err != nil {
 		return "", err
 	}
 
 	return uploadData.URL, nil
 }
 
-func uploadFileWithRetry(filename string, showProgress bool, maxRetries int) (string, error) {
+func uploadFileWithRetry(ctx context.Context, filename string, showProgress bool, maxRetries int) (string, error) {
 	var lastErr error
 	for attempt := 0; attempt <= maxRetries; attempt++ {
-		url, err := uploadFile(filename, showProgress)
+		if ctx.Err() != nil {
+			return "", ctx.Err()
+		}
+
+		url, err := uploadFile(ctx, filename, showProgress)
 		if err == nil {
 			return url, nil
 		}
@@ -108,7 +113,12 @@ func uploadFileWithRetry(filename string, showProgress bool, maxRetries int) (st
 			delaySec = 1
 		}
 		fmt.Fprintf(os.Stderr, "%s %s (attempt %d/%d), retrying in %ds\n", infoText("Retry:"), filepath.Base(filename), attempt+1, maxRetries+1, delaySec)
-		time.Sleep(time.Duration(delaySec) * time.Second)
+
+		select {
+		case <-time.After(time.Duration(delaySec) * time.Second):
+		case <-ctx.Done():
+			return "", ctx.Err()
+		}
 	}
 
 	return "", lastErr

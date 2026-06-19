@@ -2,13 +2,14 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 )
 
-func getUploadURL(filename string, size int64) (*Data, error) {
+func getUploadURL(ctx context.Context, filename string, size int64) (*Data, error) {
 	payload := map[string]interface{}{
 		"filename": filename,
 		"size":     size,
@@ -19,7 +20,7 @@ func getUploadURL(filename string, size int64) (*Data, error) {
 		return nil, fmt.Errorf("failed to marshal payload: %w", err)
 	}
 
-	req, err := http.NewRequest(http.MethodPost, baseURL+"/upload_url", bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL+"/upload_url", bytes.NewReader(body))
 	if err != nil {
 		return nil, fmt.Errorf("failed to create request: %w", err)
 	}
@@ -48,8 +49,8 @@ func getUploadURL(filename string, size int64) (*Data, error) {
 	return &result.Data, nil
 }
 
-func getFile(fileID string) (*FileInfo, error) {
-	req, err := http.NewRequest(http.MethodGet, baseURL+"/"+fileID, nil)
+func getFile(ctx context.Context, fileID string) (*FileInfo, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, baseURL+"/"+fileID, nil)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create request: %w", err)
 	}
